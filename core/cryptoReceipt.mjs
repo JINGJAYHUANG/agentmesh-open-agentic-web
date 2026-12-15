@@ -90,6 +90,19 @@ export async function signAndVerifyAuditReceipt(payload) {
 }
 
 export async function verifyExternalReceipt(receipt) {
+  if (
+    !receipt ||
+    typeof receipt.canonicalPayload !== 'string' ||
+    typeof receipt.receiptSha256 !== 'string' ||
+    typeof receipt.signatureBase64 !== 'string' ||
+    !receipt.publicKeyJwk
+  ) {
+    return false;
+  }
+  const expectedSha = await sha256Hex(receipt.canonicalPayload);
+  if (expectedSha !== receipt.receiptSha256) {
+    return false;
+  }
   const subtle = globalThis.crypto.subtle;
   const pubKey = await subtle.importKey(
     'jwk',

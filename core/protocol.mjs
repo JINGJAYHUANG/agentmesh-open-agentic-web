@@ -153,54 +153,105 @@ export function assertNoActiveCycle(activeCallStack, nextNodeId) {
   }
 }
 
+function matchesPathBoundary(pathname, prefix) {
+  const normPrefix =
+    prefix.length > 1 && prefix.endsWith('/') ? prefix.slice(0, -1) : prefix;
+  if (normPrefix === '/') return pathname.startsWith('/');
+  return pathname === normPrefix || pathname.startsWith(`${normPrefix}/`);
+}
+
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+}
+
 /**
- * Enforces peer origin policy (Sec. 3.2.4, Sec. 3.3, Sec. 6).
+ * Enforces peer origin policy (Sec. 3.2.1, Sec. 3.2.4, Sec. 3.3, Sec. 6).
+ * Strictly normalizes paths via WHATWG URL to block origin-prefix & path-traversal bypasses.
  */
 export function checkPeerOriginAllowed(manifest, targetRef, callerOrigin) {
   const policy = manifest.peer_policy ?? { mode: 'closed', deny_origins: [] };
   const allowed = Array.isArray(manifest.allowed_peers) ? manifest.allowed_peers : [];
   const denied = Array.isArray(policy.deny_origins) ? policy.deny_origins : [];
 
-  const isSameOriginRelative = targetRef.startsWith('./') || targetRef.startsWith('/');
-  let resolvedOrigin = callerOrigin;
-  let resolvedPath = targetRef;
-  if (!isSameOriginRelative) {
-    try {
-      const u = new URL(targetRef);
-      resolvedOrigin = u.origin;
-      resolvedPath = u.pathname;
-    } catch {
-      return { allowed: false, origin: 'invalid', reason: `Malformed peer URL "${targetRef}"` };
-    }
+  let resolvedUrl;
+  let callerUrl;
+  try {
+    callerUrl = new URL(callerOrigin);
+    resolvedUrl = new URL(targetRef, callerUrl);
+  } catch {
+    return { allowed: false, origin: 'invalid', reason: `Malformed peer URL "${targetRef}"` };
   }
 
-  if (denied.includes(resolvedOrigin)) {
+  if (resolvedUrl.protocol !== 'https:' && resolvedUrl.protocol !== 'http:') {
     return {
       allowed: false,
-      origin: resolvedOrigin,
-      reason: `Origin "${resolvedOrigin}" explicitly denied by peer_policy.deny_origins`,
+      origin: resolvedUrl.origin,
+      reason: `Unsupported peer protocol "${resolvedUrl.protocol}" (only HTTPS/loopback HTTP permitted)`,
+    };
+  }
+
+  const isCrossOrigin = resolvedUrl.origin !== callerUrl.origin;
+  if (isCrossOrigin && resolvedUrl.protocol !== 'https:' && !isLoopbackHost(resolvedUrl.hostname)) {
+    return {
+      allowed: false,
+      origin: resolvedUrl.origin,
+      reason: `Cross-origin peer "${resolvedUrl.origin}" requires HTTPS (MVP 0.3 Sec. 3.2.1)`,
+    };
+  }
+
+  const deniedOrigins = new Set(
+    denied.map((d) => {
+      try {
+        return new URL(d).origin;
+      } catch {
+        return d;
+      }
+    }),
+  );
+  if (deniedOrigins.has(resolvedUrl.origin)) {
+    return {
+      allowed: false,
+      origin: resolvedUrl.origin,
+      reason: `Origin "${resolvedUrl.origin}" explicitly denied by peer_policy.deny_origins`,
     };
   }
 
   if (policy.mode === 'closed') {
     const ok = allowed.some((entry) => {
+      if (typeof entry !== 'string' || !entry.trim()) return false;
       if (entry.startsWith('same-origin:')) {
         const prefix = entry.slice('same-origin:'.length);
-        const normPath = targetRef.replace(/^\./, '');
-        return resolvedOrigin === callerOrigin && normPath.startsWith(prefix);
+        return (
+          resolvedUrl.origin === callerUrl.origin &&
+          matchesPathBoundary(resolvedUrl.pathname, prefix)
+        );
       }
-      return entry === resolvedOrigin || targetRef.startsWith(entry);
+      try {
+        const entryUrl = new URL(entry);
+        if (resolvedUrl.origin !== entryUrl.origin) return false;
+        if (entryUrl.pathname && entryUrl.pathname !== '/') {
+          return matchesPathBoundary(resolvedUrl.pathname, entryUrl.pathname);
+        }
+        return true;
+      } catch {
+        return false;
+      }
     });
     if (!ok) {
       return {
         allowed: false,
-        origin: resolvedOrigin,
-        reason: `Origin "${resolvedOrigin}" (${resolvedPath}) not listed in allowed_peers under closed peer_policy`,
+        origin: resolvedUrl.origin,
+        reason: `Origin "${resolvedUrl.origin}" (${resolvedUrl.pathname}) not listed in allowed_peers under closed peer_policy`,
       };
     }
   }
 
-  return { allowed: true, origin: resolvedOrigin, reason: 'Permitted by peer_policy (pending visitor consent)' };
+  return {
+    allowed: true,
+    origin: resolvedUrl.origin,
+    resolvedUrl: resolvedUrl.toString(),
+    reason: 'Permitted by peer_policy (pending visitor consent)',
+  };
 }
 
 /**
@@ -271,12 +322,15 @@ export function detectPromptInjection(text) {
 }
 
 /**
- * Sanitizes any object before placing into observable traces so BYOK credentials
- * NEVER leak into URLs, manifests, prompts, action args, traces, or peer requests (Sec. 4).
+ * Sanitizes any string or object before placing into outputs/traces/errors so BYOK credentials
+ * NEVER leak into URLs, manifests, prompts, action args, traces, narratives, or peer requests (Sec. 4).
  */
-export function scrubByokSecret(obj, secretKey) {
-  if (!secretKey || typeof secretKey !== 'string' || secretKey.length < 4) return obj;
-  const serialized = JSON.stringify(obj);
-  if (!serialized.includes(secretKey)) return obj;
+export function scrubByokSecret(value, secretKey) {
+  if (!secretKey || typeof secretKey !== 'string' || secretKey.length < 4) return value;
+  if (typeof value === 'string') {
+    return value.includes(secretKey) ? value.split(secretKey).join('[REDACTED_BYOK_KEY]') : value;
+  }
+  const serialized = JSON.stringify(value);
+  if (!serialized || !serialized.includes(secretKey)) return value;
   return JSON.parse(serialized.split(secretKey).join('[REDACTED_BYOK_KEY]'));
 }

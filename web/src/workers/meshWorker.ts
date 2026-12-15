@@ -7,6 +7,7 @@
  */
 
 import { MeshScenario, RouterProfile, runProcurementMesh } from '@core/meshEngine.mjs';
+import { scrubByokSecret } from '@core/protocol.mjs';
 
 interface PendingDecision {
   resolve: (approved: boolean) => void;
@@ -67,9 +68,10 @@ self.addEventListener('message', async (ev: MessageEvent) => {
       });
       self.postMessage({ type: 'RUN_COMPLETE', result });
     } catch (err) {
+      const rawErr = err instanceof Error ? err.message : String(err);
       self.postMessage({
         type: 'RUN_ERROR',
-        error: err instanceof Error ? err.message : String(err),
+        error: scrubByokSecret(rawErr, msg.routerProfile?.apiKey ?? ''),
       });
     }
   }

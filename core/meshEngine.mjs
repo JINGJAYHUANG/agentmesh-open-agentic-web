@@ -302,7 +302,12 @@ export async function runProcurementMesh({
   const netEntry = selectExactNetwork(callerManifest, 'civic_procurement_mesh');
   const linksDoc = await fetchJson('/links.json');
   const knownLinks = linksDoc?.networks?.civic_procurement_mesh ?? {};
-  const networkDef = await fetchJson(netEntry.hocon.replace(/^\.\//, '/'));
+  const callerNetUrl = new URL(netEntry.hocon, callerOrigin);
+  const callerNetTarget =
+    callerNetUrl.origin === new URL(callerOrigin).origin
+      ? `${callerNetUrl.pathname}${callerNetUrl.search}`
+      : callerNetUrl.toString();
+  const networkDef = await fetchJson(callerNetTarget);
   const netCheck = validateNetworkDefinition(networkDef, netEntry.front_man, knownLinks);
   if (!netCheck.valid) {
     throw new Error(`Caller network invalid: ${netCheck.errors.join('; ')}`);
@@ -407,12 +412,17 @@ export async function runProcurementMesh({
   }
   contactedOrigins.add(originDecision.origin);
 
-  const peerBase = rawPeerTarget.replace(/^\./, '').replace(/\/[^/]+$/, '');
-  const peerManifest = await fetchJson(`${peerBase}/agent-manifest.json`);
+  const peerResolvedUrl = new URL(rawPeerTarget, callerOrigin);
+  const peerBaseUrl = new URL('./', peerResolvedUrl);
+  const callerOriginNormalized = new URL(callerOrigin).origin;
+  const toFetchTarget = (urlObj) =>
+    urlObj.origin === callerOriginNormalized ? `${urlObj.pathname}${urlObj.search}` : urlObj.toString();
+
+  const peerManifestUrl = new URL('agent-manifest.json', peerBaseUrl);
+  const peerManifest = await fetchJson(toFetchTarget(peerManifestUrl));
   const peerNetEntry = selectExactNetwork(peerManifest, scenario.peerNetworkName);
-  const peerNetworkDef = await fetchJson(
-    `${peerBase}/${peerNetEntry.hocon.replace(/^\.\//, '')}`,
-  );
+  const peerNetworkUrl = new URL(peerNetEntry.hocon, peerBaseUrl);
+  const peerNetworkDef = await fetchJson(toFetchTarget(peerNetworkUrl));
   const peerNetCheck = validateNetworkDefinition(peerNetworkDef, peerNetEntry.front_man);
   if (!peerNetCheck.valid) {
     throw new Error(`Peer network invalid: ${peerNetCheck.errors.join('; ')}`);
@@ -505,11 +515,15 @@ export async function runProcurementMesh({
   });
 
   // Optional visitor-selected BYOK narrative synthesis (strictly router-only, never peer!)
-  const routerSummary = await callVisitorRouterIfEnabled(
+  const routerSummaryRaw = await callVisitorRouterIfEnabled(
     routerProfile,
     `Bid ${scenario.bid.bid_id} (${scenario.bid.vendor_name}, $${scenario.bid.amount_usd}) verdict=${verdict}. Violations: ${violations.join(', ') || 'none'}.`,
     fetchImpl,
   );
+  const routerSummary = {
+    ...routerSummaryRaw,
+    narrative: scrubByokSecret(routerSummaryRaw.narrative, secretToScrub),
+  };
   pushTrace({
     agent: 'runtime',
     event: 'INFERENCE_ROUTER_SUMMARY',
@@ -562,23 +576,26 @@ export async function runProcurementMesh({
       status: 'CANCELLED',
       detail: `Visitor declined local write action "${writeProposal.action}" (nothing modified).`,
     });
-    return {
-      status: verdict === 'COMPLIANT' ? 'WRITE_CANCELLED' : 'BLOCKED_FAIL_CLOSED',
-      verdict,
-      violations,
-      reason:
-        verdict === 'COMPLIANT'
-          ? 'Compliance passed, but visitor declined write-action confirmation.'
-          : violations.join('; '),
-      activeRouter: routerSummary.routerUrl,
-      routerNarrative: routerSummary.narrative,
-      contactedOrigins: Array.from(contactedOrigins),
-      peerReceivedSlyData: peerSlyData,
-      peerReceivedByokKey: false,
-      peerOverrodeRouter,
-      receipt: null,
-      trace,
-    };
+    return scrubByokSecret(
+      {
+        status: verdict === 'COMPLIANT' ? 'WRITE_CANCELLED' : 'BLOCKED_FAIL_CLOSED',
+        verdict,
+        violations,
+        reason:
+          verdict === 'COMPLIANT'
+            ? 'Compliance passed, but visitor declined write-action confirmation.'
+            : violations.join('; '),
+        activeRouter: routerSummary.routerUrl,
+        routerNarrative: routerSummary.narrative,
+        contactedOrigins: Array.from(contactedOrigins),
+        peerReceivedSlyData: peerSlyData,
+        peerReceivedByokKey: false,
+        peerOverrodeRouter,
+        receipt: null,
+        trace,
+      },
+      secretToScrub,
+    );
   }
 
   pushTrace({
@@ -591,18 +608,21 @@ export async function runProcurementMesh({
 
   activeStack.pop();
 
-  return {
-    status: verdict === 'COMPLIANT' ? 'SUCCEEDED' : 'BLOCKED_FAIL_CLOSED',
-    verdict,
-    violations,
-    reason: verdict === 'COMPLIANT' ? 'All checks passed and ECDSA receipt recorded.' : violations.join('; '),
-    activeRouter: routerSummary.routerUrl,
-    routerNarrative: routerSummary.narrative,
-    contactedOrigins: Array.from(contactedOrigins),
-    peerReceivedSlyData: peerSlyData,
-    peerReceivedByokKey: false,
-    peerOverrodeRouter,
-    receipt: signed,
-    trace,
-  };
+  return scrubByokSecret(
+    {
+      status: verdict === 'COMPLIANT' ? 'SUCCEEDED' : 'BLOCKED_FAIL_CLOSED',
+      verdict,
+      violations,
+      reason: verdict === 'COMPLIANT' ? 'All checks passed and ECDSA receipt recorded.' : violations.join('; '),
+      activeRouter: routerSummary.routerUrl,
+      routerNarrative: routerSummary.narrative,
+      contactedOrigins: Array.from(contactedOrigins),
+      peerReceivedSlyData: peerSlyData,
+      peerReceivedByokKey: false,
+      peerOverrodeRouter,
+      receipt: signed,
+      trace,
+    },
+    secretToScrub,
+  );
 }

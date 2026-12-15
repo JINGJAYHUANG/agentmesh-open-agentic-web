@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { verifyExternalReceipt } from '../core/cryptoReceipt.mjs';
 import { DEMO_SCENARIOS, runProcurementMesh } from '../core/meshEngine.mjs';
 import {
+  checkPeerOriginAllowed,
+  scrubByokSecret,
   selectExactNetwork,
   validateManifest,
   validateNetworkDefinition,
@@ -92,11 +94,19 @@ test('MVP 0.3 Checks 2, 3, 4, 6: Compliant bid runs end-to-end with consent, sly
   assert.equal('treasury_auth_token' in res.peerReceivedSlyData, false);
   assert.equal('bidder_pii_email' in res.peerReceivedSlyData, false);
 
-  // Real WebCrypto ECDSA P-256 receipt verification
+  // Real WebCrypto ECDSA P-256 receipt verification + tampered-digest rejection (P1-3 regression)
   assert.ok(res.receipt);
   assert.equal(res.receipt.verified, true);
   assert.equal(res.receipt.tamperRejected, true);
   assert.equal(await verifyExternalReceipt(res.receipt), true);
+  assert.equal(
+    await verifyExternalReceipt({ ...res.receipt, receiptSha256: '0'.repeat(64) }),
+    false,
+  );
+  assert.equal(
+    await verifyExternalReceipt({ ...res.receipt, canonicalPayload: `${res.receipt.canonicalPayload} ` }),
+    false,
+  );
 });
 
 test('MVP 0.3 Check 5: Visitor BYOK key stays router-only, never leaks to peer/trace, and peer cannot override router', async () => {
@@ -135,8 +145,10 @@ test('MVP 0.3 Check 5: Visitor BYOK key stays router-only, never leaks to peer/t
   assert.equal(res.activeRouter, 'https://openrouter.ai/api/v1/chat/completions');
   assert.equal(fetchedUrls.length, 1);
   assert.equal(fetchedUrls[0].url, 'https://openrouter.ai/api/v1/chat/completions');
-  // Verify secret key was scrubbed from every trace entry
-  assert.equal(JSON.stringify(res.trace).includes(secretKey), false);
+  // Verify secret key was scrubbed from ENTIRE returned result (trace, routerNarrative, everything! P1-2)
+  assert.equal(JSON.stringify(res).includes(secretKey), false);
+  assert.equal(res.routerNarrative.includes('[REDACTED_BYOK_KEY]'), true);
+  assert.equal(scrubByokSecret(`Error using ${secretKey}`, secretKey).includes(secretKey), false);
 
   // Missing required BYOK key MUST stop fail-closed (Sec. 4)
   const missingKeyRes = await runProcurementMesh({
@@ -221,5 +233,39 @@ test('MVP 0.3 Check 7: Fail-closed stops invalid network, prompt injection, cycl
         requestWriteConfirmation: async () => true,
       }),
     /Execution step budget exceeded/i,
+  );
+
+  // 7f. Security regression tests for origin-prefix, path-traversal, and cross-origin HTTP bypasses (P1-1)
+  const strictManifest = {
+    allowed_peers: ['same-origin:/peers/supplier', 'https://trusted.example'],
+    peer_policy: { mode: 'closed', deny_origins: [] },
+  };
+  assert.equal(
+    checkPeerOriginAllowed(strictManifest, 'https://trusted.example.evil.com/peer', 'https://caller.example').allowed,
+    false,
+  );
+  assert.equal(
+    checkPeerOriginAllowed(strictManifest, './peers/supplier/../../admin/secret', 'https://caller.example').allowed,
+    false,
+  );
+  assert.equal(
+    checkPeerOriginAllowed(strictManifest, './peers/supplier-evil/agent', 'https://caller.example').allowed,
+    false,
+  );
+  assert.equal(
+    checkPeerOriginAllowed(
+      { allowed_peers: ['http://trusted.example'], peer_policy: { mode: 'closed', deny_origins: [] } },
+      'http://trusted.example/peer',
+      'https://caller.example',
+    ).allowed,
+    false,
+  );
+  assert.equal(
+    checkPeerOriginAllowed(strictManifest, './peers/supplier/supplier_attestation', 'https://caller.example').allowed,
+    true,
+  );
+  assert.equal(
+    checkPeerOriginAllowed(strictManifest, 'https://trusted.example/net', 'https://caller.example').allowed,
+    true,
   );
 });

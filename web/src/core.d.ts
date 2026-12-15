@@ -87,3 +87,7 @@ declare module '@core/meshEngine.mjs' {
     onTrace?: (entry: TraceEntry) => void;
   }): Promise<MeshRunResult>;
 }
+
+declare module '@core/protocol.mjs' {
+  export function scrubByokSecret<T>(value: T, secretKey: string): T;
+}
