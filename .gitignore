@@ -1,0 +1,11 @@
+node_modules/
+web/node_modules/
+web/dist/
+web/pnpm-lock.yaml
+dist/
+.env
+.env.*
+*.key
+*.secret
+.DS_Store
+*.log

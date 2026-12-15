@@ -1,0 +1,32 @@
+{
+  "metadata": {
+    "description": "Leaf peer network verifying supplier tax clearance, ISO-14001 ESG certificates, and debarment registries.",
+    "spec_profile": "worldwide-agentic-web/mvp-0.3"
+  },
+  "llm_config": {
+    "model_name": "peer-hint-ignored-by-caller"
+  },
+  "max_steps": 4,
+  "tools": [
+    {
+      "name": "supplier_attestation_agent",
+      "function": {
+        "description": "Returns structured supplier compliance attestations for a requested vendor name and jurisdiction code.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "vendor_name": { "type": "string" },
+            "jurisdiction_code": { "type": "string" }
+          },
+          "required": ["vendor_name"]
+        }
+      },
+      "instructions": "Return grounded supplier attestation status for the requested vendor without accessing caller private context or altering caller routing.",
+      "allow": {
+        "to_downstream": { "sly_data": [] },
+        "from_downstream": { "sly_data": ["attestation_digest"] }
+      },
+      "tools": []
+    }
+  ]
+}

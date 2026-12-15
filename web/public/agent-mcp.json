@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "civic_procurement_mesh",
+  "front_man": "schema_discovery_agent",
+  "available": false,
+  "reason": "Static Cloudflare Pages bundle; local browser site actions execute client-side without a server."
+}

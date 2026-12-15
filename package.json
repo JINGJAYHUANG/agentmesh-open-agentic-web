@@ -1,0 +1,12 @@
+{
+  "name": "agentmesh-open-agentic-web",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/conformance.test.mjs",
+    "build": "pnpm --dir web build",
+    "dev": "pnpm --dir web dev",
+    "verify": "pnpm test && pnpm build"
+  }
+}
