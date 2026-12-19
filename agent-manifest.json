@@ -1,0 +1,95 @@
+{
+  "spec_profile": "worldwide-agentic-web/mvp-0.3",
+  "brand": "AgentMesh — Open Civic Procurement Compliance Mesh",
+  "networks": [
+    {
+      "name": "civic_procurement_mesh",
+      "front_man": "schema_discovery_agent",
+      "hocon": "./civic_procurement_mesh.network.json",
+      "description": "Autonomous browser-native 3-agent supply-chain & civic procurement compliance mesh with fail-closed policy enforcement, peer attestation consent, deny-by-default sly_data isolation, and WebCrypto ECDSA audit receipts.",
+      "tags": [
+        "open-agentic-web",
+        "mvp-0.3",
+        "civic-procurement",
+        "zero-server-byok"
+      ],
+      "sample_queries": [
+        "Audit municipal solar microgrid bid BID-2026-409 ($420,000, vendor Helios Grid Co.) with peer supplier attestation.",
+        "Evaluate emergency water-sensor tender BID-2026-512 containing an adversarial prompt-injection override attempt.",
+        "Test fail-closed enforcement on a cyclic peer graph and an unapproved third-party origin."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "deterministic://browser-local",
+    "mock": false,
+    "byok_router": "https://openrouter.ai/api/v1",
+    "supported_byok_providers": [
+      "deterministic-offline",
+      "openai",
+      "openrouter",
+      "gemini-openai-compat",
+      "anthropic",
+      "ollama-local"
+    ]
+  },
+  "allowed_peers": [
+    "same-origin:/peers/supplier"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [
+      "https://untrusted-broker.invalid"
+    ],
+    "note": "Requires explicit visitor consent before contacting any peer network; BYOK keys remain caller-router-only and sly_data is deny-by-default."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "civic_procurement_mesh",
+    "front_man": "schema_discovery_agent",
+    "available": false,
+    "reason": "Static Cloudflare Pages bundle; local browser site actions execute client-side without a server."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "civic_procurement_mesh",
+        "front_man": "schema_discovery_agent",
+        "aliases": [
+          "civic_procurement_mesh",
+          "procurement_mesh"
+        ],
+        "url": "civic_procurement_mesh"
+      }
+    ],
+    "imports": [
+      "supplier_attestation"
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "agentTools": [
+      "inspect_procurement_bid",
+      "verify_policy_constraints",
+      "record_signed_audit_receipt"
+    ]
+  },
+  "execution_limits": {
+    "max_depth": 4,
+    "max_steps": 12,
+    "max_remote_calls": 4,
+    "timeout_ms": 15000
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "spec_profile": "worldwide-agentic-web/mvp-0.3",
+  "brand": "Open Supplier Attestation Peer",
+  "networks": [
+    {
+      "name": "supplier_attestation",
+      "front_man": "supplier_attestation_agent",
+      "hocon": "./supplier_attestation.network.json",
+      "description": "Independent peer agent network publishing supplier ESG certifications, insurance validity, and tax-clearance attestations.",
+      "tags": [
+        "peer-agent",
+        "attestation",
+        "mvp-0.3"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://peer-router-must-never-override-caller.invalid/v1",
+    "mock": false
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Leaf attestation peer. Its llm_router metadata is informational only and MUST NOT override the caller router or receive caller BYOK keys."
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "direct_byok": false
+  }
+}
