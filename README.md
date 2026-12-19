@@ -1,5 +1,7 @@
 # AgentMesh — Worldwide Agentic Web MVP Profile 0.3 Civic Procurement Compliance Mesh
 
+**Live Agentic Website:** [https://agentmesh-web-45y.pages.dev/](https://agentmesh-web-45y.pages.dev/) · [Manifest](https://agentmesh-web-45y.pages.dev/agent-manifest.json) · [Well-Known Manifest](https://agentmesh-web-45y.pages.dev/.well-known/agent-manifest.json) · [Co-Hosted Peer Site](https://agentmesh-web-45y.pages.dev/peers/supplier/agent-manifest.json)
+
 > **Submission Prose Notice (Devpost Rule):** This `README.md` contains strictly factual technical specifications, conformance mappings, and test instructions. Any final narrative project description submitted to Devpost must be authored directly by a human participant.
 
 ## Technical Overview
