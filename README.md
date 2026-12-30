@@ -27,7 +27,7 @@ The network is `civic_procurement_mesh`. Its source is `web/public/civic_procure
 - With a key, the visitor's messages and the bid data the agents read go to the visitor's AI provider. The default is Otari (`https://api.otari.ai/api/v1`). The visitor can choose another one in "AI model settings".
 - Any cost goes to the visitor's account with that provider. This site pays for no model and has no key in its files.
 - The runtime saves the key in the browser for this site. To remove it, open "AI model settings", then "Advanced settings", select "Delete setup" and close the tab. The open tab keeps its own copy until then.
-- The site has no server of its own, and its files contain no analytics code. Cloudflare Pages serves the files.
+- The site has no server of its own, and its files contain no analytics code. GitHub Pages serves the files, behind a Cloudflare address.
 
 ## Linked site
 
@@ -97,11 +97,11 @@ After a change to `agent-manifest.json`, copy it to `.well-known/agent-manifest.
 | `web/public/agent-manifest.json`, `links.json`, `.well-known/` | Public files that describe the site to other agent sites |
 | `web/public/bridge/` | The runtime's bridge page. It shares no actions |
 | `web/public/runtime/` | The official browser runtime, unchanged |
-| `web/public/_headers` | Cloudflare Pages headers. Other sites may read the public agent files (CORS) |
+| `web/public/_headers` | Headers for a direct Cloudflare Pages deployment. The live site does not use them: its Cloudflare address already adds the CORS header to every file |
 
 ## Deploy
 
-Deploy the folder `web/dist` after `pnpm build`, with its hidden folder `.well-known/`. Serve it over HTTPS: browsers sign receipts only on HTTPS or `localhost`.
+Deploy the folder `web/dist` after `pnpm build`, with its hidden folder `.well-known/`. The live site is the `gh-pages` branch of this repository, which also needs an empty `.nojekyll` file. Serve the site over HTTPS: browsers sign receipts only on HTTPS or `localhost`.
 
 ## Limits
 
