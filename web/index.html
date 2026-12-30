@@ -3,10 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AgentMesh — Worldwide Agentic Web MVP 0.3 Civic Procurement Compliance Mesh</title>
+    <title>AgentMesh: three agents that check sample public bids</title>
+    <meta
+      name="description"
+      content="Ask three AI agents about fictional public procurement bids. Fixed code checks each bid, and you confirm every signed audit receipt."
+    />
+    <link rel="agent-manifest" href="./agent-manifest.json" />
+    <link rel="stylesheet" href="/assistant.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <div class="shell">
+      <header class="hero">
+        <div class="brand-mark" aria-hidden="true">AM</div>
+        <div>
+          <h1>AgentMesh: three agents that check sample public bids</h1>
+          <p>
+            The agents read the bids and explain them. Fixed code on this page decides whether a bid passes. Every bid,
+            vendor and amount here is fictional.
+          </p>
+        </div>
+      </header>
+
+      <main>
+        <!-- The assistant. site.js uses #assistant-status and #agent-app, and the runtime
+             fills the data-ns-slot elements. The rest of the page works without it. -->
+        <section id="assistant" class="card assistant" aria-labelledby="assistant-heading">
+          <h2 id="assistant-heading">Ask the procurement agents</h2>
+          <p>
+            One agent talks with you and reads the bids, one runs the policy checks, and one records signed audit
+            receipts. They can also ask a small demo supplier site. Try “Which of the four sample bids would the policy
+            checks block, and why?”
+          </p>
+          <p class="assistant-note">
+            The agents run in this page on your own AI provider key. Your messages and the bid data the agents read go to
+            the provider you choose in the settings below. The key is saved in this browser. To remove it, select “Delete
+            setup” in the advanced settings, then close this tab.
+          </p>
+          <p id="assistant-status" role="status">
+            Connecting the assistant… If this message stays, the assistant could not load. You can still use the page
+            directly.
+          </p>
+          <div id="agent-app">
+            <div data-ns-slot="header"></div>
+            <div class="assistant-panels">
+              <div data-ns-slot="chat"></div>
+              <div data-ns-slot="agents"></div>
+            </div>
+            <div data-ns-slot="settings"></div>
+          </div>
+        </section>
+
+        <!-- The page's own script fills this: sample bids, receipts, scripted demo, files. -->
+        <div id="root"></div>
+      </main>
+
+      <footer class="footer">
+        <span>
+          AgentMesh, MIT License. The browser runtime in <a href="/runtime/README.md">/runtime/</a> is by Cognizant AI
+          Lab and nsdeploy, Apache License 2.0.
+        </span>
+        <a href="/peers/supplier/">Demo supplier site</a>
+      </footer>
+    </div>
+    <!-- main.tsx puts the page object on window.agentMeshPage, then site.js starts the
+         assistant, which uses it. Module scripts run in this order. -->
     <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/site.js"></script>
   </body>
 </html>

@@ -1,6 +1,10 @@
 /**
- * Real WebCrypto SHA-256 + ECDSA P-256 Audit Receipt Signer & Verifier.
- * Runs identically in standard Browsers (Web Worker / Window) and Node.js (>= 20) via globalThis.crypto.subtle!
+ * Signs and verifies audit receipts with WebCrypto: SHA-256 and ECDSA P-256.
+ * It works in a browser page, a Web Worker and Node.js 20 or newer.
+ *
+ * Each receipt gets a new key pair, and the private key is dropped after signing. So a valid
+ * signature shows that the receipt was not changed after it was signed. It does not prove
+ * who signed it, because nothing ties the public key to a person or an office.
  */
 
 function bytesToHex(buf) {
@@ -38,8 +42,8 @@ export async function sha256Hex(text) {
 }
 
 /**
- * Generates an ephemeral ECDSA P-256 session signing keypair, signs the canonical audit payload,
- * verifies the valid signature AND asserts a 1-bit tampered signature fails verification.
+ * Makes a new ECDSA P-256 key pair, signs the canonical payload, checks the signature, and
+ * checks that a changed signature is rejected.
  */
 export async function signAndVerifyAuditReceipt(payload) {
   const subtle = globalThis.crypto.subtle;
@@ -65,7 +69,7 @@ export async function signAndVerifyAuditReceipt(payload) {
     payloadBytes,
   );
 
-  // Tamper check: flip 1 bit in signature and verify rejection
+  // Change one byte of the signature. The check must then fail.
   const tampered = new Uint8Array(sigBuf.slice(0));
   tampered[0] ^= 0xff;
   const tamperRejected = !(await subtle.verify(

@@ -1,32 +1,33 @@
 {
-  "spec_profile": "worldwide-agentic-web/mvp-0.3",
-  "brand": "Open Supplier Attestation Peer",
+  "brand": "Open Supplier Attestation (demo)",
   "networks": [
     {
       "name": "supplier_attestation",
       "front_man": "supplier_attestation_agent",
       "hocon": "./supplier_attestation.network.json",
-      "description": "Independent peer agent network publishing supplier ESG certifications, insurance validity, and tax-clearance attestations.",
+      "description": "Says what a small demo register has on file for four fictional suppliers.",
       "tags": [
-        "peer-agent",
-        "attestation",
-        "mvp-0.3"
+        "demo-partner",
+        "sample-data"
+      ],
+      "sample_queries": [
+        "What do you have on file for Helios Grid Co.?",
+        "Is Phantom Shell Logistics LLC debarred?"
       ]
     }
   ],
   "llm_router": {
-    "base_url": "https://peer-router-must-never-override-caller.invalid/v1",
-    "mock": false
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
   },
   "allowed_peers": [],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Leaf attestation peer. Its llm_router metadata is informational only and MUST NOT override the caller router or receive caller BYOK keys."
+    "note": "Calls no other site. When another site runs this network, the model router and the visitor's key stay with that site."
   },
   "deployment": {
-    "mode": "static",
-    "self_contained_runtime": true,
-    "direct_byok": false
+    "mode": "static"
   }
 }

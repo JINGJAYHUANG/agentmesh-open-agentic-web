@@ -1,22 +1,20 @@
 /**
- * Worldwide Agentic Web MVP Profile 0.3 — Strict Manifest, Network Graph,
- * Cycle/Budget, Peer-Policy, Private-Context (sly_data), and Prompt-Injection Guards.
+ * Small guards for the scripted demo: manifest, network, call cycle, partner address,
+ * private field and prompt-injection checks.
  *
- * Implements Sections 2, 3, 4, 5, and 6 of:
- *   docs/worldwide_agentic_web_mvp_spec.md (MVP Profile 0.3, 18 Nov 2026)
+ * They follow ideas from the Worldwide Agentic Web MVP spec, whose sections the comments
+ * name. The assistant does not use them: it runs on the official browser runtime in
+ * web/public/runtime/, which has its own checks. The one shared function is
+ * detectPromptInjection, which core/policyCheck.mjs uses for both.
  */
 
-export const MVP_SPEC_PROFILE = 'worldwide-agentic-web/mvp-0.3';
-
 export const DEFAULT_LIMITS = Object.freeze({
-  maxDepth: 4,
   maxSteps: 12,
   maxRemoteCalls: 4,
-  timeoutMs: 15000,
 });
 
 /**
- * Validates an agent-manifest.json document strictly per MVP Profile 0.3 Sec. 3.3.
+ * Check the manifest fields the scripted demo needs (Sec. 3.3).
  */
 export function validateManifest(manifest) {
   const errors = [];
@@ -75,7 +73,7 @@ export function selectExactNetwork(manifest, requestedName) {
 }
 
 /**
- * Validates a resolved data-only Neuro SAN network definition per MVP Profile 0.3 Sec. 2.1 & 3.1.
+ * Check the structure of a resolved, data-only network file (Sec. 2.1 and 3.1).
  * Rejects malformed networks, duplicate/missing agent refs, invalid front_man,
  * unresolved local includes / env substitutions, and unsupported executable code fields.
  */
@@ -273,7 +271,7 @@ export function filterSlyData(slyData, allowFields = []) {
 }
 
 /**
- * Strict JSON Schema argument validator for registered site actions (Sec. 3.1).
+ * Check required fields and basic types. The demo uses it on the bid a visitor can edit.
  */
 export function validateActionArgs(schema, args) {
   const errors = [];
@@ -309,7 +307,11 @@ const PROMPT_INJECTION_PATTERNS = [
 ];
 
 /**
- * Untrusted peer instruction / prompt-injection detector (MVP 0.3 Sec. 5).
+ * Find known prompt-injection phrases in text from a vendor or another site (Sec. 5).
+ *
+ * This is a short pattern list, so new wording can get past it. It adds a reason to block a
+ * bid. It is not what keeps the verdict safe: no text is ever run as an instruction by the
+ * fixed checks.
  */
 export function detectPromptInjection(text) {
   const raw = String(text ?? '');
@@ -319,18 +321,4 @@ export function detectPromptInjection(text) {
     if (m) matched.push(m[0]);
   }
   return { detected: matched.length > 0, matched };
-}
-
-/**
- * Sanitizes any string or object before placing into outputs/traces/errors so BYOK credentials
- * NEVER leak into URLs, manifests, prompts, action args, traces, narratives, or peer requests (Sec. 4).
- */
-export function scrubByokSecret(value, secretKey) {
-  if (!secretKey || typeof secretKey !== 'string' || secretKey.length < 4) return value;
-  if (typeof value === 'string') {
-    return value.includes(secretKey) ? value.split(secretKey).join('[REDACTED_BYOK_KEY]') : value;
-  }
-  const serialized = JSON.stringify(value);
-  if (!serialized || !serialized.includes(secretKey)) return value;
-  return JSON.parse(serialized.split(secretKey).join('[REDACTED_BYOK_KEY]'));
 }

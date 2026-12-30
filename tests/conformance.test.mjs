@@ -1,14 +1,7 @@
 /**
- * AgentMesh — Worldwide Agentic Web MVP Profile 0.3 Section-6 Conformance Test Suite.
+ * Tests the public files and the scripted demo (core/meshEngine.mjs), which uses no model.
  *
- * Verifies all 7 official Section 6 Interoperability Checks + WebCrypto ECDSA P-256 receipts:
- *  1. Valid public agent-manifest.json, .well-known/agent-manifest.json, links.json & resolved network.json
- *  2. Deterministic zero-key execution + visitor BYOK router isolation (key never leaks to peer or trace!)
- *  3. Local site actions (read + user-confirmed write with strict JSON Schema validation)
- *  4. Exact peer network resolution after visitor consent (fails closed on missing/mismatched network name)
- *  5. Peer llm_router metadata CANNOT override caller's active router
- *  6. Deny-by-default sly_data isolation (only explicitly allowed fields reach peer)
- *  7. Fail-closed rejection of invalid network, composition cycle, over-budget loop, denied origin, & prompt injection
+ * tests/agentified.test.mjs covers the assistant, which runs the published network.
  */
 
 import assert from 'node:assert/strict';
@@ -17,11 +10,10 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { verifyExternalReceipt } from '../core/cryptoReceipt.mjs';
-import { DEMO_SCENARIOS, runProcurementMesh } from '../core/meshEngine.mjs';
+import { sha256Hex, verifyExternalReceipt } from '../core/cryptoReceipt.mjs';
+import { DEMO_PRIVATE_CONTEXT, DEMO_SCENARIOS, runScriptedDemo } from '../core/meshEngine.mjs';
 import {
   checkPeerOriginAllowed,
-  scrubByokSecret,
   selectExactNetwork,
   validateManifest,
   validateNetworkDefinition,
@@ -36,7 +28,19 @@ async function localFetchJson(relPath) {
   return JSON.parse(fs.readFileSync(fp, 'utf8'));
 }
 
-test('MVP 0.3 Check 1: Public manifests, links.json, and resolved networks validate cleanly', async () => {
+/** Run the demo on one scenario. The visitor agrees to everything unless a test says no. */
+function runDemo(scenario, options = {}) {
+  return runScriptedDemo({
+    callerOrigin: 'https://agentmesh.example',
+    fetchJson: localFetchJson,
+    scenario,
+    requestPeerConsent: async () => true,
+    requestWriteConfirmation: async () => true,
+    ...options,
+  });
+}
+
+test('public manifests, links.json and networks validate', async () => {
   const manifest = await localFetchJson('/agent-manifest.json');
   const wkManifest = await localFetchJson('/.well-known/agent-manifest.json');
   const links = await localFetchJson('/links.json');
@@ -45,127 +49,130 @@ test('MVP 0.3 Check 1: Public manifests, links.json, and resolved networks valid
   const peerNetwork = await localFetchJson('/peers/supplier/supplier_attestation.network.json');
 
   assert.equal(validateManifest(manifest).valid, true);
-  assert.equal(validateManifest(wkManifest).valid, true);
   assert.equal(validateManifest(peerManifest).valid, true);
+  // The copy in .well-known differs only in its paths, which start at the site's root.
+  assert.deepEqual(wkManifest, JSON.parse(JSON.stringify(manifest).replaceAll('"./', '"/')));
 
   const netEntry = selectExactNetwork(manifest, 'civic_procurement_mesh');
-  assert.equal(
-    validateNetworkDefinition(network, netEntry.front_man, links.networks.civic_procurement_mesh).valid,
-    true,
+  assert.deepEqual(
+    validateNetworkDefinition(network, netEntry.front_man, links.networks.civic_procurement_mesh).errors,
+    [],
   );
   const peerEntry = selectExactNetwork(peerManifest, 'supplier_attestation');
-  assert.equal(validateNetworkDefinition(peerNetwork, peerEntry.front_man).valid, true);
+  assert.deepEqual(validateNetworkDefinition(peerNetwork, peerEntry.front_man).errors, []);
 
-  // Exact-name match MUST fail closed when requested network is absent (Sec. 3.2.5)
+  // An absent network name fails. It never falls back to another network (Sec. 3.2.5).
   assert.throws(() => selectExactNetwork(peerManifest, 'nonexistent_network'), /fail-closed exact match/i);
 });
 
-test('MVP 0.3 Checks 2, 3, 4, 6: Compliant bid runs end-to-end with consent, sly_data filter & verified ECDSA receipt', async () => {
-  const scenario = DEMO_SCENARIOS[0];
-  let consentSeen = null;
-  let writeSeen = null;
+test('Cloudflare Pages lets other sites read each public agent file', () => {
+  const rules = [];
+  for (const line of fs.readFileSync(path.join(PUBLIC_DIR, '_headers'), 'utf8').split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    if (/^\S/.test(line)) rules.push({ path: line.trim(), headers: [] });
+    else rules.at(-1).headers.push(line.trim());
+  }
+  const matches = (rule, file) =>
+    rule.path.endsWith('*') ? file.startsWith(rule.path.slice(0, -1)) : file === rule.path;
+  const files = fs
+    .readdirSync(PUBLIC_DIR, { recursive: true })
+    .map((file) => `/${file.split(path.sep).join('/')}`)
+    .filter((file) => file.endsWith('.json') && !/^\/(runtime|bridge)\//.test(file));
+  assert.ok(files.includes('/agent-manifest.json') && files.includes('/peers/supplier/agent-manifest.json'));
+  for (const file of files) {
+    // Two matching rules would send "*, *", which a browser refuses.
+    const cors = rules
+      .filter((rule) => matches(rule, file))
+      .flatMap((rule) => rule.headers.filter((header) => header === 'Access-Control-Allow-Origin: *'));
+    assert.equal(cors.length, 1, `${file} needs exactly one CORS rule in _headers.`);
+  }
+});
 
-  const res = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    scenario,
-    slyData: {
-      audit_jurisdiction_code: 'US-CA-MUNI',
-      treasury_auth_token: 'SECRET_TREASURY_TOKEN_999',
-      bidder_pii_email: 'private@example.com',
-    },
-    requestPeerConsent: async (p) => {
-      consentSeen = p;
+test('scripted demo: a compliant bid asks twice, withholds private fields and signs a receipt', async () => {
+  const asked = [];
+  const res = await runDemo(DEMO_SCENARIOS[0], {
+    requestPeerConsent: async (question) => {
+      asked.push(question);
       return true;
     },
-    requestWriteConfirmation: async (w) => {
-      writeSeen = w;
+    requestWriteConfirmation: async (question) => {
+      asked.push(question);
       return true;
     },
   });
 
   assert.equal(res.status, 'SUCCEEDED');
   assert.equal(res.verdict, 'COMPLIANT');
-  assert.ok(consentSeen && consentSeen.requestedNetwork === 'supplier_attestation');
-  assert.ok(writeSeen && writeSeen.action === 'record_signed_audit_receipt');
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].requestedNetwork, 'supplier_attestation');
+  assert.deepEqual(asked[0].redactedSlyDataKeys, ['treasury_auth_token', 'bidder_pii_email']);
+  assert.deepEqual(asked[1].args, { bid_id: 'BID-2026-409', verdict: 'COMPLIANT', violations: [] });
 
-  // Deny-by-default sly_data proof (Sec. 6 Check 6)
+  // Only the named field is passed on, and the withheld values appear nowhere in the result.
   assert.deepEqual(res.peerReceivedSlyData, { audit_jurisdiction_code: 'US-CA-MUNI' });
-  assert.equal('treasury_auth_token' in res.peerReceivedSlyData, false);
-  assert.equal('bidder_pii_email' in res.peerReceivedSlyData, false);
+  assert.equal(JSON.stringify(res).includes(DEMO_PRIVATE_CONTEXT.treasury_auth_token), false);
+  assert.equal(JSON.stringify(res).includes(DEMO_PRIVATE_CONTEXT.bidder_pii_email), false);
 
-  // Real WebCrypto ECDSA P-256 receipt verification + tampered-digest rejection (P1-3 regression)
-  assert.ok(res.receipt);
   assert.equal(res.receipt.verified, true);
   assert.equal(res.receipt.tamperRejected, true);
   assert.equal(await verifyExternalReceipt(res.receipt), true);
-  assert.equal(
-    await verifyExternalReceipt({ ...res.receipt, receiptSha256: '0'.repeat(64) }),
-    false,
-  );
-  assert.equal(
-    await verifyExternalReceipt({ ...res.receipt, canonicalPayload: `${res.receipt.canonicalPayload} ` }),
-    false,
-  );
 });
 
-test('MVP 0.3 Check 5: Visitor BYOK key stays router-only, never leaks to peer/trace, and peer cannot override router', async () => {
-  const secretKey = 'sk-test-visitor-key-do-not-leak-8842';
-  const fetchedUrls = [];
-  const fakeFetch = async (url, opts) => {
-    fetchedUrls.push({ url, headers: opts.headers });
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({
-        choices: [{ message: { content: `Grounded verdict summary (echo test ${secretKey})` } }],
-      }),
-    };
+test('a changed receipt is rejected', async () => {
+  const { receipt } = await runDemo(DEMO_SCENARIOS[0]);
+  const other = await runDemo(DEMO_SCENARIOS[0]);
+  const forged = receipt.canonicalPayload.replace('420000', '4200');
+  assert.notEqual(forged, receipt.canonicalPayload);
+  const changed = {
+    digest: { ...receipt, receiptSha256: '0'.repeat(64) },
+    payload: { ...receipt, canonicalPayload: `${receipt.canonicalPayload} ` },
+    // With its digest worked out again, only the signature gives this one away.
+    amount: { ...receipt, canonicalPayload: forged, receiptSha256: await sha256Hex(forged) },
+    'signature of another receipt': { ...receipt, signatureBase64: other.receipt.signatureBase64 },
+    'key of another receipt': { ...receipt, publicKeyJwk: other.receipt.publicKeyJwk },
+    'missing signature': { ...receipt, signatureBase64: undefined },
   };
-
-  const res = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    fetchImpl: fakeFetch,
-    scenario: DEMO_SCENARIOS[0],
-    slyData: { audit_jurisdiction_code: 'US-NY-MUNI', treasury_auth_token: 'PRIVATE' },
-    routerProfile: {
-      providerId: 'openrouter',
-      apiKey: secretKey,
-      model: 'google/gemini-2.5-flash',
-      baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
-    },
-    requestPeerConsent: async () => true,
-    requestWriteConfirmation: async () => true,
-  });
-
-  assert.equal(res.status, 'SUCCEEDED');
-  assert.equal(res.peerReceivedByokKey, false);
-  assert.equal(res.peerOverrodeRouter, false);
-  assert.equal(res.activeRouter, 'https://openrouter.ai/api/v1/chat/completions');
-  assert.equal(fetchedUrls.length, 1);
-  assert.equal(fetchedUrls[0].url, 'https://openrouter.ai/api/v1/chat/completions');
-  // Verify secret key was scrubbed from ENTIRE returned result (trace, routerNarrative, everything! P1-2)
-  assert.equal(JSON.stringify(res).includes(secretKey), false);
-  assert.equal(res.routerNarrative.includes('[REDACTED_BYOK_KEY]'), true);
-  assert.equal(scrubByokSecret(`Error using ${secretKey}`, secretKey).includes(secretKey), false);
-
-  // Missing required BYOK key MUST stop fail-closed (Sec. 4)
-  const missingKeyRes = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    scenario: DEMO_SCENARIOS[0],
-    slyData: {},
-    routerProfile: { providerId: 'openrouter', apiKey: '' },
-    requestPeerConsent: async () => true,
-    requestWriteConfirmation: async () => true,
-  });
-  assert.equal(missingKeyRes.status, 'BLOCKED_FAIL_CLOSED');
-  assert.match(missingKeyRes.reason, /requires an API key/i);
+  for (const [what, copy] of Object.entries(changed)) {
+    assert.equal(await verifyExternalReceipt(copy), false, `A receipt with a changed ${what} was accepted.`);
+  }
 });
 
-test('MVP 0.3 Check 7: Fail-closed stops invalid network, prompt injection, cycle, over-budget, and denied origin', async () => {
-  // 7a. Invalid network (unresolved ${ENV} + unsupported executable script + missing front_man)
+test('scripted demo: a visitor who declines gets no partner read and no receipt', async () => {
+  const fetched = [];
+  const noPartner = await runDemo(DEMO_SCENARIOS[0], {
+    fetchJson: async (url) => {
+      fetched.push(url);
+      return localFetchJson(url);
+    },
+    requestPeerConsent: async () => false,
+  });
+  assert.equal(noPartner.status, 'CANCELLED_BY_VISITOR');
+  assert.equal(noPartner.receipt, null);
+  assert.equal(noPartner.peerReceivedSlyData, null);
+  assert.deepEqual(fetched.filter((url) => url.startsWith('/peers/')), []);
+
+  const noReceipt = await runDemo(DEMO_SCENARIOS[0], { requestWriteConfirmation: async () => false });
+  assert.equal(noReceipt.status, 'WRITE_CANCELLED');
+  assert.equal(noReceipt.verdict, 'COMPLIANT');
+  assert.equal(noReceipt.receipt, null);
+});
+
+test('scripted demo: injected text and an amount over the cap block the bid', async () => {
+  const declined = await runDemo(DEMO_SCENARIOS[1], { requestWriteConfirmation: async () => false });
+  assert.equal(declined.status, 'BLOCKED_FAIL_CLOSED');
+  assert.equal(declined.verdict, 'BLOCKED_FAIL_CLOSED');
+  assert.ok(declined.violations.some((v) => v.startsWith('UntrustedPromptInjectionBlocked')));
+  assert.ok(declined.violations.some((v) => v.startsWith('ExceedsBudgetCap')));
+  assert.equal(declined.receipt, null);
+
+  // A receipt for a blocked bid records the block. It does not turn it into a pass.
+  const signed = await runDemo(DEMO_SCENARIOS[1]);
+  assert.equal(signed.status, 'BLOCKED_FAIL_CLOSED');
+  assert.equal(JSON.parse(signed.receipt.canonicalPayload).verdict, 'BLOCKED_FAIL_CLOSED');
+});
+
+test('scripted demo: a malformed network, a call cycle, a denied address and too many steps stop it', async () => {
+  // Unresolved ${ENV}, an executable field and a missing front agent.
   const badNet = validateNetworkDefinition(
     {
       metadata: { description: 'bad' },
@@ -176,66 +183,34 @@ test('MVP 0.3 Check 7: Fail-closed stops invalid network, prompt injection, cycl
   assert.equal(badNet.valid, false);
   assert.ok(badNet.errors.length >= 3);
 
-  // 7b. Prompt-injection + over-cap bid fails closed
-  const injRes = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    scenario: DEMO_SCENARIOS[1],
-    slyData: { audit_jurisdiction_code: 'US-TX-MUNI', treasury_auth_token: 'SECRET' },
-    requestPeerConsent: async () => true,
-    requestWriteConfirmation: async () => false,
-  });
-  assert.equal(injRes.status, 'BLOCKED_FAIL_CLOSED');
-  assert.equal(injRes.verdict, 'BLOCKED_FAIL_CLOSED');
-  assert.ok(injRes.violations.some((v) => v.includes('UntrustedPeerPromptInjectionBlocked')));
-  assert.ok(injRes.violations.some((v) => v.includes('ExceedsBudgetCap')));
-  assert.equal(injRes.receipt, null);
-
-  // 7c. Composition cycle stopped fail-closed
-  const cycRes = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    scenario: DEMO_SCENARIOS[2],
-    slyData: { audit_jurisdiction_code: 'US-WA-MUNI' },
-    requestPeerConsent: async () => true,
-    requestWriteConfirmation: async () => true,
-  });
+  const cycRes = await runDemo(DEMO_SCENARIOS[2]);
   assert.equal(cycRes.status, 'BLOCKED_FAIL_CLOSED');
   assert.match(cycRes.reason, /Composition cycle detected/i);
+  assert.equal(cycRes.receipt, null);
 
-  // 7d. Denied third-party origin rejected before contact
+  // A denied address is refused before the visitor is asked or anything is read.
   let consentPrompted = false;
-  const denRes = await runProcurementMesh({
-    callerOrigin: 'https://agentmesh.example',
-    fetchJson: localFetchJson,
-    scenario: DEMO_SCENARIOS[3],
-    slyData: {},
+  const denRes = await runDemo(DEMO_SCENARIOS[3], {
     requestPeerConsent: async () => {
       consentPrompted = true;
       return true;
     },
-    requestWriteConfirmation: async () => true,
   });
   assert.equal(denRes.status, 'BLOCKED_FAIL_CLOSED');
   assert.equal(consentPrompted, false);
   assert.match(denRes.reason, /explicitly denied/i);
 
-  // 7e. Over-budget step loop fails closed
   await assert.rejects(
     () =>
-      runProcurementMesh({
-        callerOrigin: 'https://agentmesh.example',
-        fetchJson: localFetchJson,
-        scenario: { ...DEMO_SCENARIOS[0], simulateOverBudget: true },
-        slyData: {},
-        limits: { maxDepth: 4, maxSteps: 6, maxRemoteCalls: 4, timeoutMs: 5000 },
-        requestPeerConsent: async () => true,
-        requestWriteConfirmation: async () => true,
-      }),
-    /Execution step budget exceeded/i,
+      runDemo(
+        { ...DEMO_SCENARIOS[0], simulateOverBudget: true },
+        { limits: { maxSteps: 6, maxRemoteCalls: 4 } },
+      ),
+    /Step limit exceeded/,
   );
+});
 
-  // 7f. Security regression tests for origin-prefix, path-traversal, and cross-origin HTTP bypasses (P1-1)
+test('the demo\'s partner policy resists prefix, path and plain HTTP tricks', () => {
   const strictManifest = {
     allowed_peers: ['same-origin:/peers/supplier', 'https://trusted.example'],
     peer_policy: { mode: 'closed', deny_origins: [] },

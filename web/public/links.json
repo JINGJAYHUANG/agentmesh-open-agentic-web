@@ -1,8 +1,6 @@
 {
   "version": 1,
   "networks": {
-    "civic_procurement_mesh": {
-      "supplier_attestation": "./peers/supplier/supplier_attestation"
-    }
+    "civic_procurement_mesh": {}
   }
 }

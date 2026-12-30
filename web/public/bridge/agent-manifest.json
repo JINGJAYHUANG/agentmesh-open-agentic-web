@@ -1,0 +1,10 @@
+{
+  "networks": [
+    {
+      "name": "civic_procurement_mesh"
+    }
+  ],
+  "actions": {
+    "version": 1
+  }
+}
