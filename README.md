@@ -107,7 +107,7 @@ Deploy the folder `web/dist` after `pnpm build`, with its hidden folder `.well-k
 
 - The prompt-injection check is a short list of known phrases. New wording can get past it. The budget cap and the vendor list still apply, because no text can change them.
 - A valid signature shows that a receipt was not changed. It does not prove who signed it, because each key is new and nothing ties it to a person or an office.
-- What the assistant says depends on the visitor's model. The verdicts on the page and in the receipts do not.
+- What the assistant says depends on the visitor's model. The verdicts on the page and in the receipts do not. In 24 test questions to two small local models (7B and 9B), two answers claimed a receipt that did not exist. A receipt exists only if it is in the list on the page.
 - The site cannot add, edit, approve or award a bid.
 
 ## License

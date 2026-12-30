@@ -81,7 +81,8 @@ function Receipts({ desk }: { desk: BidDesk }) {
       <p className="card-text">
         Ask the assistant to record a receipt for a bid, then confirm it. Each receipt is signed in this tab with a new
         key (ECDSA P-256), and the list is gone when you reload the page. A valid signature shows that the receipt was
-        not changed. It does not prove who signed it.
+        not changed. It does not prove who signed it. The assistant can be wrong: a receipt exists only if it is in this
+        list.
       </p>
       {receipts.length === 0 ? (
         <p className="empty">No receipt yet.</p>
