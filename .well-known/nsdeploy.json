@@ -1,0 +1,19 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "civic_procurement_mesh",
+      "front_man": "schema_discovery_agent",
+      "aliases": [
+        "civic_procurement_mesh",
+        "procurement_mesh",
+        "schema_discovery_agent"
+      ],
+      "url": "civic_procurement_mesh"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

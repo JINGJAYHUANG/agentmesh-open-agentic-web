@@ -3,5 +3,5 @@
   "network": "civic_procurement_mesh",
   "front_man": "schema_discovery_agent",
   "available": false,
-  "reason": "Static Cloudflare Pages bundle; local browser site actions execute client-side without a server."
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
 }
