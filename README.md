@@ -2,8 +2,6 @@
 
 **Live site:** <https://agentmesh-web-45y.pages.dev/> · [Manifest](https://agentmesh-web-45y.pages.dev/agent-manifest.json) · [Network](https://agentmesh-web-45y.pages.dev/civic_procurement_mesh.network.json) · [Demo supplier site](https://agentmesh-web-45y.pages.dev/peers/supplier/)
 
-> **Submission Prose Notice (Devpost Rule):** This `README.md` contains technical facts and test instructions only. Any final narrative project description submitted to Devpost must be authored directly by a human participant.
-
 AgentMesh is a static website with an assistant built in. A visitor asks about four sample procurement bids. Three agents read the bids, run the site's policy checks and record signed audit receipts. The agents run in the visitor's browser on the visitor's own AI provider key.
 
 **All bids, vendors, amounts and supplier records are fictional.**

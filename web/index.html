@@ -30,9 +30,10 @@
         <section id="assistant" class="card assistant" aria-labelledby="assistant-heading">
           <h2 id="assistant-heading">Ask the procurement agents</h2>
           <p>
-            One agent talks with you and reads the bids, one runs the policy checks, and one records signed audit
-            receipts. They can also ask a small demo supplier site. Try “Which of the four sample bids would the policy
-            checks block, and why?”
+            The bid reader (<code>schema_discovery_agent</code>) talks with you and reads the bids. The policy checker
+            (<code>policy_constraint_verifier</code>) runs the fixed checks. The receipt signer
+            (<code>crypto_audit_receipt_agent</code>) records signed audit receipts. They can also ask a small demo
+            supplier site. Try “Which of the four sample bids would the policy checks block, and why?”
           </p>
           <p class="assistant-note">
             The agents run in this page on your own AI provider key. Your messages and the bid data the agents read go to
